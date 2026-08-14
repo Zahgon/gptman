@@ -1,4 +1,4 @@
-#![doc = include_str!("../README.md")]
+
 #![deny(missing_docs)]
 
 use crc::{Crc, CRC_32_ISO_HDLC};
@@ -10,206 +10,124 @@ use std::ops::{Index, IndexMut, RangeInclusive};
 use thiserror::Error;
 use wincode::{ReadError, SchemaRead, SchemaWrite, WriteError};
 
-/// Linux specific helpers
 #[cfg(all(target_os = "linux", feature = "nix"))]
 pub mod linux;
 
 const DEFAULT_ALIGN: u64 = 2048;
 const MAX_ALIGN: u64 = 16384;
 
-/// An error that can be produced while reading, writing or managing a GPT.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// Deserialization errors.
+    
     #[error("deserialization failed")]
     Deserialize(#[from] ReadError),
-    /// Serialization errors.
-    ///
-    /// Note: this variant name has a historical typo and is kept for API compatibility.
-    // TODO: Rename to `Serialize` in the next semver-major release.
+    
     #[error("serialization failed")]
     Seserialize(#[from] WriteError),
-    /// I/O errors.
+    
     #[error("generic I/O error")]
     Io(#[from] io::Error),
-    /// An error that occurs when the signature of the GPT isn't what would be expected ("EFI
-    /// PART").
+    
     #[error("invalid signature")]
     InvalidSignature,
-    /// An error that occurs when the revision of the GPT isn't what would be expected (00 00 01
-    /// 00).
+    
     #[error("invalid revision")]
     InvalidRevision,
-    /// An error that occurs when the header's size (in bytes) isn't what would be expected (92).
+    
     #[error("invalid header size")]
     InvalidHeaderSize,
-    /// An error that occurs when the CRC32 checksum of the header doesn't match the expected
-    /// checksum for the actual header.
+    
     #[error("corrupted CRC32 checksum ({0} != {1})")]
     InvalidChecksum(u32, u32),
-    /// An error that occurs when the CRC32 checksum of the partition entries array doesn't match
-    /// the expected checksum for the actual partition entries array.
+    
     #[error("corrupted partition entry array CRC32 checksum ({0} != {1})")]
     InvalidPartitionEntryArrayChecksum(u32, u32),
-    /// An error that occurs when reading a GPT from a file did not succeed.
-    ///
-    /// The first argument is the error that occurred when trying to read the primary header.
-    /// The second argument is the error that occurred when trying to read the backup header.
+    
     #[error("could not read primary header ({0}) nor backup header ({1})")]
     ReadError(Box<Error>, Box<Error>),
-    /// An error that occurs when there is not enough space left on the table to continue.
+    
     #[error("no space left")]
     NoSpaceLeft,
-    /// An error that occurs when there are partitions with the same GUID in the same array.
+    
     #[error("conflict of partition GUIDs")]
     ConflictPartitionGUID,
-    /// An error that occurs when a partition has an invalid boundary.
-    ///
-    /// The end sector must be greater or equal to the start sector of the partition.
-    ///
-    /// Partitions must fit within the disk and must not overlap.
+    
     #[error(
         "invalid partition boundaries: partitions must have positive size, must not overlap, \
         and must fit within the disk"
     )]
     InvalidPartitionBoundaries,
-    /// An error that occurs when the user provide an invalid partition number.
-    ///
-    /// The partition number must be between 1 and `number_of_partition_entries` (usually 128)
-    /// included.
+    
     #[error("invalid partition number: {0}")]
     InvalidPartitionNumber(u32),
-    /// An error that occurs when the user attempts to access information for an unused partition.
+    
     #[error("unused partition")]
     UnusedPartition,
-    /// An operation that required to find a partition, was unable to find that partition.
+    
     #[error("partition not found")]
     PartitionNotFound,
-    /// An arithmetic operation overflowed.
+    
     #[error("an arithmetic operation overflowed")]
     Overflow,
 }
 
-/// The result of reading, writing or managing a GPT.
 pub type Result<T> = std::result::Result<T, Error>;
 
 fn encode_into_std_write<T>(src: &T, mut writer: impl Write) -> Result<()>
 where
     T: SchemaWrite<Src = T>,
-{
-    let buf = wincode::serialize(src)?;
-    Ok(writer.write_all(&buf)?)
-}
+{ panic!("STUB: not implemented") }
 
 fn decode_from_std_read<T>(mut src: impl Read) -> Result<T>
 where
     T: for<'de> SchemaRead<'de, Dst = T>,
-{
-    let mut buf = vec![0; size_of::<T>()];
-    src.read_exact(&mut buf)?;
-    Ok(wincode::deserialize(&buf)?)
-}
+{ panic!("STUB: not implemented") }
 
-/// A GUID Partition Table header as describe on
-/// [Wikipedia's page](https://en.wikipedia.org/wiki/GUID_Partition_Table#Partition_table_header_(LBA_1)).
 #[derive(Debug, SchemaRead, SchemaWrite, Clone, PartialEq, Eq)]
 pub struct GPTHeader {
-    /// GPT signature (must be "EFI PART").
+    
     pub signature: [u8; 8],
-    /// GPT revision (must be 00 00 01 00).
+    
     pub revision: [u8; 4],
-    /// GPT header size (must be 92).
+    
     pub header_size: u32,
-    /// CRC32 checksum of the header.
+    
     pub crc32_checksum: u32,
-    /// Reserved bytes of the header.
+    
     pub reserved: [u8; 4],
-    /// Location (in sectors) of the primary header.
+    
     pub primary_lba: u64,
-    /// Location (in sectors) of the backup header.
+    
     pub backup_lba: u64,
-    /// Location (in sectors) of the first usable sector.
+    
     pub first_usable_lba: u64,
-    /// Location (in sectors) of the last usable sector.
+    
     pub last_usable_lba: u64,
-    /// 16 bytes representing the UUID of the GPT.
+    
     pub disk_guid: [u8; 16],
-    /// Location (in sectors) of the partition entries array.
-    ///
-    /// This is always `2` if the header is a primary header and not a backup header.
+    
     pub partition_entry_lba: u64,
-    /// Number of partition entries in the array.
+    
     pub number_of_partition_entries: u32,
-    /// Size (in bytes) of a partition entry.
+    
     pub size_of_partition_entry: u32,
-    /// CRC32 checksum of the partition array.
+    
     pub partition_entry_array_crc32: u32,
 }
 
 impl GPTHeader {
-    /// Make a new GPT header based on a reader. (This operation does not write anything to disk!)
+    
     pub fn new_from<R>(reader: &mut R, sector_size: u64, disk_guid: [u8; 16]) -> Result<GPTHeader>
     where
         R: Read + Seek,
-    {
-        let mut gpt = GPTHeader {
-            signature: [0x45, 0x46, 0x49, 0x20, 0x50, 0x41, 0x52, 0x54],
-            revision: [0x00, 0x00, 0x01, 0x00],
-            header_size: 92,
-            crc32_checksum: 0,
-            reserved: [0; 4],
-            primary_lba: 1,
-            backup_lba: 0,
-            first_usable_lba: 0,
-            last_usable_lba: 0,
-            disk_guid,
-            partition_entry_lba: 2,
-            number_of_partition_entries: 128,
-            size_of_partition_entry: 128,
-            partition_entry_array_crc32: 0,
-        };
-        gpt.update_from(reader, sector_size)?;
+    { panic!("STUB: not implemented") }
 
-        Ok(gpt)
-    }
-
-    /// Attempt to read a GPT header from a reader.
-    ///
-    /// # Implementation notes
-    ///
-    /// The field `last_usable_lba` is not updated to reflect the actual size of the disk. You must
-    /// do this yourself by calling `update_from`.
     pub fn read_from<R>(reader: &mut R) -> Result<GPTHeader>
     where
         R: Read + Seek + ?Sized,
-    {
-        let gpt: GPTHeader = decode_from_std_read(reader)?;
+    { panic!("STUB: not implemented") }
 
-        if &gpt.signature != b"EFI PART" {
-            return Err(Error::InvalidSignature);
-        }
-
-        if gpt.revision != [0x00, 0x00, 0x01, 0x00] {
-            return Err(Error::InvalidRevision);
-        }
-
-        if gpt.header_size != 92 {
-            return Err(Error::InvalidHeaderSize);
-        }
-
-        let sum = gpt.generate_crc32_checksum();
-        if gpt.crc32_checksum != sum {
-            return Err(Error::InvalidChecksum(gpt.crc32_checksum, sum));
-        }
-
-        Ok(gpt)
-    }
-
-    /// Read and validate the partition entry array that belongs to this header.
-    ///
-    /// Seeks to each partition entry using `partition_entry_lba` and `sector_size`, reads all
-    /// entries, then verifies `partition_entry_array_crc32`.
     pub fn read_partitions<R>(
         &self,
         reader: &mut R,
@@ -217,27 +135,8 @@ impl GPTHeader {
     ) -> Result<Vec<GPTPartitionEntry>>
     where
         R: Read + Seek + ?Sized,
-    {
-        let mut partitions = Vec::with_capacity(self.number_of_partition_entries as usize);
-        for i in 0..self.number_of_partition_entries {
-            reader.seek(SeekFrom::Start(
-                self.partition_entry_lba * sector_size
-                    + u64::from(i) * u64::from(self.size_of_partition_entry),
-            ))?;
-            partitions.push(GPTPartitionEntry::read_from(reader)?);
-        }
-        let sum = self.generate_partition_entry_array_crc32(&partitions);
-        if self.partition_entry_array_crc32 != sum {
-            return Err(Error::InvalidPartitionEntryArrayChecksum(
-                self.partition_entry_array_crc32,
-                sum,
-            ));
-        }
-        Ok(partitions)
-    }
+    { panic!("STUB: not implemented") }
 
-    /// Write the GPT header into a writer. This operation will update the CRC32 checksums of the
-    /// current struct and seek at the location `primary_lba` before trying to write to disk.
     pub fn write_into<W>(
         &mut self,
         mut writer: &mut W,
@@ -246,112 +145,26 @@ impl GPTHeader {
     ) -> Result<()>
     where
         W: Write + Seek + ?Sized,
-    {
-        self.update_partition_entry_array_crc32(partitions);
-        self.update_crc32_checksum();
+    { panic!("STUB: not implemented") }
 
-        writer.seek(SeekFrom::Start(self.primary_lba * sector_size))?;
-        encode_into_std_write(self, &mut writer)?;
+    pub fn generate_crc32_checksum(&self) -> u32 { panic!("STUB: not implemented") }
 
-        for i in 0..self.number_of_partition_entries {
-            writer.seek(SeekFrom::Start(
-                self.partition_entry_lba * sector_size
-                    + u64::from(i) * u64::from(self.size_of_partition_entry),
-            ))?;
-            encode_into_std_write(&partitions[i as usize], &mut writer)?;
-        }
+    pub fn update_crc32_checksum(&mut self) { panic!("STUB: not implemented") }
 
-        Ok(())
-    }
+    pub fn generate_partition_entry_array_crc32(&self, partitions: &[GPTPartitionEntry]) -> u32 { panic!("STUB: not implemented") }
 
-    /// Generate the CRC32 checksum of the partition header only.
-    pub fn generate_crc32_checksum(&self) -> u32 {
-        let mut clone = self.clone();
-        clone.crc32_checksum = 0;
-        let data = wincode::serialize(&clone).expect("could not serialize");
-        assert_eq!(data.len() as u32, clone.header_size);
+    pub fn update_partition_entry_array_crc32(&mut self, partitions: &[GPTPartitionEntry]) { panic!("STUB: not implemented") }
 
-        Crc::<u32>::new(&CRC_32_ISO_HDLC).checksum(&data)
-    }
-
-    /// Update the CRC32 checksum of this header.
-    pub fn update_crc32_checksum(&mut self) {
-        self.crc32_checksum = self.generate_crc32_checksum();
-    }
-
-    /// Generate the CRC32 checksum of the partition entry array.
-    pub fn generate_partition_entry_array_crc32(&self, partitions: &[GPTPartitionEntry]) -> u32 {
-        let mut clone = self.clone();
-        clone.partition_entry_array_crc32 = 0;
-        let crc = Crc::<u32>::new(&CRC_32_ISO_HDLC);
-        let mut digest = crc.digest();
-        let mut wrote = 0;
-        for x in partitions {
-            let data = wincode::serialize(x).expect("could not serialize");
-            digest.update(&data);
-            wrote += data.len();
-        }
-        assert_eq!(
-            wrote as u32,
-            clone.size_of_partition_entry * clone.number_of_partition_entries
-        );
-
-        digest.finalize()
-    }
-
-    /// Update the CRC32 checksum of the partition entry array.
-    pub fn update_partition_entry_array_crc32(&mut self, partitions: &[GPTPartitionEntry]) {
-        self.partition_entry_array_crc32 = self.generate_partition_entry_array_crc32(partitions);
-    }
-
-    /// Updates the header to match the specifications of the seeker given in argument.
-    /// `first_usable_lba`, `last_usable_lba`, `primary_lba`, `backup_lba`, `partition_entry_lba`
-    /// will be updated after this operation.
     pub fn update_from<S>(&mut self, seeker: &mut S, sector_size: u64) -> Result<()>
     where
         S: Seek + ?Sized,
-    {
-        let partition_array_size = (u64::from(self.number_of_partition_entries)
-            * u64::from(self.size_of_partition_entry)
-            - 1)
-            / sector_size
-            + 1;
-        let len = seeker.seek(SeekFrom::End(0))? / sector_size;
-        if self.primary_lba == 1 {
-            self.backup_lba = len - 1;
-        } else {
-            self.primary_lba = len - 1;
-        }
-        self.last_usable_lba = len - partition_array_size - 1 - 1;
-        self.first_usable_lba = 2 + partition_array_size;
-        // NOTE: the partition_entry_lba is either 2 either something near the end of the disk.
-        //       If it is something near the end of the disk, it means the self object is a backup
-        //       GPT header (which is located at the end of the disk) and its partition_entry_lba
-        //       must be updated accordingly
-        if self.partition_entry_lba != 2 {
-            self.partition_entry_lba = self.last_usable_lba + 1;
-        }
+    { panic!("STUB: not implemented") }
 
-        Ok(())
-    }
+    pub fn is_primary(&self) -> bool { panic!("STUB: not implemented") }
 
-    /// Returns `true` if the `GPTHeader` is a primary copy (the header is located at the beginning
-    /// of the disk).
-    pub fn is_primary(&self) -> bool {
-        self.primary_lba == 1
-    }
-
-    /// Returns `true` if the `GPTHeader` is a backup copy (the header is located at the end of the
-    /// disk).
-    ///
-    /// Note that when the header is a backup copy, the `primary_lba` is the LBA of the backup copy
-    /// and the `backup_lba` is the LBA of the primary copy.
-    pub fn is_backup(&self) -> bool {
-        !self.is_primary()
-    }
+    pub fn is_backup(&self) -> bool { panic!("STUB: not implemented") }
 }
 
-/// A wrapper type for `String` that represents a partition's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartitionName {
     string: String,
@@ -359,32 +172,16 @@ pub struct PartitionName {
 }
 
 impl PartitionName {
-    /// Extracts a string slice containing the entire `PartitionName`.
-    pub fn as_str(&self) -> &str {
-        &self.string
-    }
+    
+    pub fn as_str(&self) -> &str { panic!("STUB: not implemented") }
 }
 
 impl std::fmt::Display for PartitionName {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", &self.string)
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl From<&str> for PartitionName {
-    fn from(value: &str) -> PartitionName {
-        let utf16_converted: Vec<_> = value
-            .encode_utf16()
-            .chain([0].into_iter().cycle())
-            .take(36)
-            .collect();
-        let mut raw_buf = [0; 36];
-        raw_buf.copy_from_slice(&utf16_converted);
-        PartitionName {
-            string: value.to_string(),
-            raw_buf,
-        }
-    }
+    fn from(value: &str) -> PartitionName { panic!("STUB: not implemented") }
 }
 
 impl<'de> SchemaRead<'de> for PartitionName {
@@ -393,809 +190,110 @@ impl<'de> SchemaRead<'de> for PartitionName {
     fn read(
         reader: &mut impl wincode::io::Reader<'de>,
         dst: &mut std::mem::MaybeUninit<Self::Dst>,
-    ) -> wincode::ReadResult<()> {
-        // 36 UTF-16LE code units (72 bytes)
-        let n_bytes = 36 * size_of::<u16>();
-        let buf = reader.fill_exact(n_bytes)?;
-        let mut raw_buf = [0; 36];
-        for i in 0..n_bytes / 2 {
-            raw_buf[i] = ((buf[2 * i + 1] as u16) << 8) | buf[2 * i] as u16;
-        }
-
-        reader.consume(n_bytes)?;
-        let zero_pos = raw_buf
-            .iter()
-            .position(|x| *x == 0)
-            .unwrap_or(raw_buf.len());
-
-        let name = PartitionName {
-            string: String::from_utf16_lossy(&raw_buf[..zero_pos]),
-            raw_buf,
-        };
-        dst.write(name);
-        Ok(())
-    }
+    ) -> wincode::ReadResult<()> { panic!("STUB: not implemented") }
 }
 
 impl SchemaWrite for PartitionName {
     type Src = PartitionName;
 
-    fn size_of(_: &Self::Src) -> wincode::WriteResult<usize> {
-        Ok(36 * size_of::<u16>())
-    }
+    fn size_of(_: &Self::Src) -> wincode::WriteResult<usize> { panic!("STUB: not implemented") }
 
-    fn write(writer: &mut impl wincode::io::Writer, src: &Self::Src) -> wincode::WriteResult<()> {
-        // Favor using the content in the raw buffer in case there is garbage left (used for the CRC)
-        for x in src.raw_buf {
-            <u16 as SchemaWrite>::write(writer, &x)?;
-        }
-        Ok(())
-    }
+    fn write(writer: &mut impl wincode::io::Writer, src: &Self::Src) -> wincode::WriteResult<()> { panic!("STUB: not implemented") }
 }
 
-/// A GPT partition's entry in the partition array.
-///
-/// # Examples
-///
-/// Basic usage:
-/// ```
-/// let ss = 512;
-/// let data = vec![0; 100 * ss as usize];
-/// let mut cur = std::io::Cursor::new(data);
-/// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-///     .expect("could not create partition table");
-///
-/// // NOTE: partition entries starts at 1
-/// gpt[1] = gptman::GPTPartitionEntry {
-///     partition_type_guid: [0xff; 16],
-///     unique_partition_guid: [0xff; 16],
-///     starting_lba: gpt.header.first_usable_lba,
-///     ending_lba: gpt.header.last_usable_lba,
-///     attribute_bits: 0,
-///     partition_name: "A Robot Named Fight!".into(),
-/// };
-///
-/// assert_eq!(gpt[1].partition_name.as_str(), "A Robot Named Fight!");
-/// ```
 #[derive(Debug, SchemaRead, SchemaWrite, Clone, PartialEq, Eq)]
 pub struct GPTPartitionEntry {
-    /// 16 bytes representing the UUID of the partition's type.
+    
     pub partition_type_guid: [u8; 16],
-    /// 16 bytes representing the UUID of the partition.
+    
     pub unique_partition_guid: [u8; 16],
-    /// The position (in sectors) of the first sector (used) of the partition.
+    
     pub starting_lba: u64,
-    /// The position (in sectors) of the last sector (used) of the partition.
+    
     pub ending_lba: u64,
-    /// The attribute bits.
-    ///
-    /// See [Wikipedia's page](https://en.wikipedia.org/wiki/GUID_Partition_Table#Partition_entries_(LBA_2%E2%80%9333))
-    /// for more information.
+    
     pub attribute_bits: u64,
-    /// The partition name.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let name: gptman::PartitionName = "A Robot Named Fight!".into();
-    ///
-    /// assert_eq!(name.as_str(), "A Robot Named Fight!");
-    /// ```
+    
     pub partition_name: PartitionName,
 }
 
 impl GPTPartitionEntry {
-    /// Creates an empty partition entry
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry::empty();
-    ///
-    /// // NOTE: an empty partition entry is considered as not allocated
-    /// assert!(gpt[1].is_unused());
-    /// ```
-    pub fn empty() -> GPTPartitionEntry {
-        GPTPartitionEntry {
-            partition_type_guid: [0; 16],
-            unique_partition_guid: [0; 16],
-            starting_lba: 0,
-            ending_lba: 0,
-            attribute_bits: 0,
-            partition_name: "".into(),
-        }
-    }
+    
+    pub fn empty() -> GPTPartitionEntry { panic!("STUB: not implemented") }
 
-    /// Read a partition entry from the reader at the current position.
     pub fn read_from<R>(reader: &mut R) -> Result<GPTPartitionEntry>
     where
         R: Read + ?Sized,
-    {
-        decode_from_std_read(reader)
-    }
+    { panic!("STUB: not implemented") }
 
-    /// Returns `true` if the partition entry is not used (type GUID == `[0; 16]`)
-    pub fn is_unused(&self) -> bool {
-        self.partition_type_guid == [0; 16]
-    }
+    pub fn is_unused(&self) -> bool { panic!("STUB: not implemented") }
 
-    /// Returns `true` if the partition entry is used (type GUID != `[0; 16]`)
-    pub fn is_used(&self) -> bool {
-        !self.is_unused()
-    }
+    pub fn is_used(&self) -> bool { panic!("STUB: not implemented") }
 
-    /// Returns the number of sectors in the partition. A partition entry must always be 1 sector
-    /// long at minimum.
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if the `ending_lba` is lesser than the `starting_lba`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: gpt.header.first_usable_lba,
-    ///     ending_lba: gpt.header.last_usable_lba,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// assert_eq!(
-    ///     gpt[1].size().ok(),
-    ///     Some(gpt.header.last_usable_lba + 1 - gpt.header.first_usable_lba)
-    /// );
-    /// ```
-    pub fn size(&self) -> Result<u64> {
-        if self.ending_lba < self.starting_lba {
-            return Err(Error::InvalidPartitionBoundaries);
-        }
+    pub fn size(&self) -> Result<u64> { panic!("STUB: not implemented") }
 
-        Ok(self.ending_lba - self.starting_lba + 1)
-    }
-
-    /// Get the range of sectors covered by a partition.
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if the partition is unused or if
-    /// `ending_lba` is lesser than the `starting_lba`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: 2048,
-    ///     ending_lba: 4096,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// assert_eq!(gpt[1].range().unwrap(), 2048..=4096);
-    /// ```
-    pub fn range(&self) -> Result<RangeInclusive<u64>> {
-        if self.is_unused() {
-            return Err(Error::UnusedPartition);
-        }
-        if self.ending_lba < self.starting_lba {
-            return Err(Error::InvalidPartitionBoundaries);
-        }
-
-        Ok(self.starting_lba..=self.ending_lba)
-    }
+    pub fn range(&self) -> Result<RangeInclusive<u64>> { panic!("STUB: not implemented") }
 }
 
-/// A type representing a GUID partition table including its partitions, the sector size of the
-/// disk and the alignment of the partitions to the sectors.
-///
-/// # Examples
-///
-/// Read an existing GPT on a reader and list its partitions:
-/// ```
-/// let mut f = std::fs::File::open("tests/fixtures/disk1.img")
-///     .expect("could not open disk");
-/// let gpt = gptman::GPT::find_from(&mut f)
-///     .expect("could not find GPT");
-///
-/// println!("Disk GUID: {:?}", gpt.header.disk_guid);
-///
-/// for (i, p) in gpt.iter() {
-///     if p.is_used() {
-///         println!("Partition #{}: type = {:?}, size = {} bytes, starting lba = {}",
-///             i,
-///             p.partition_type_guid,
-///             p.size().unwrap() * gpt.sector_size,
-///             p.starting_lba);
-///     }
-/// }
-/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GPT {
-    /// Sector size of the disk.
-    ///
-    /// You should not change this, otherwise the starting locations of your partitions will be
-    /// different in bytes.
+    
     pub sector_size: u64,
-    /// GPT partition header (disk GUID, first/last usable LBA, etc...)
+    
     pub header: GPTHeader,
     partitions: Vec<GPTPartitionEntry>,
-    /// Partitions alignment (in sectors)
-    ///
-    /// This field change the behavior of the methods `get_maximum_partition_size()`,
-    /// `find_free_sectors()`, `find_first_place()`, `find_last_place()` and `find_optimal_place()`
-    /// so they return only values aligned to the alignment.
-    ///
-    /// # Panics
-    ///
-    /// The value must be greater than 0, otherwise you will encounter divisions by zero.
+    
     pub align: u64,
 }
 
 impl GPT {
-    /// Make a new GPT based on a reader. (This operation does not write anything to disk!)
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not make a partition table");
-    /// ```
+    
     pub fn new_from<R>(reader: &mut R, sector_size: u64, disk_guid: [u8; 16]) -> Result<GPT>
     where
         R: Read + Seek,
-    {
-        let header = GPTHeader::new_from(reader, sector_size, disk_guid)?;
-        let mut partitions = Vec::with_capacity(header.number_of_partition_entries as usize);
-        for _ in 0..header.number_of_partition_entries {
-            partitions.push(GPTPartitionEntry::empty());
-        }
+    { panic!("STUB: not implemented") }
 
-        Ok(GPT {
-            sector_size,
-            header,
-            partitions,
-            align: DEFAULT_ALIGN,
-        })
-    }
-
-    /// Read the GPT on a reader. This function will try to read the backup header if the primary
-    /// header could not be read.
-    ///
-    /// # Implementation notes
-    ///
-    /// The field `last_usable_lba` on the header is not updated to reflect the actual size of the
-    /// disk. You must do this yourself by calling `update_from`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let mut f = std::fs::File::open("tests/fixtures/disk1.img")
-    ///     .expect("could not open disk");
-    /// let gpt = gptman::GPT::read_from(&mut f, 512)
-    ///     .expect("could not read the partition table");
-    /// ```
     pub fn read_from<R>(mut reader: &mut R, sector_size: u64) -> Result<GPT>
     where
         R: Read + Seek + ?Sized,
-    {
-        use self::Error::*;
+    { panic!("STUB: not implemented") }
 
-        let primary: Result<(GPTHeader, Vec<GPTPartitionEntry>)> = (|| {
-            reader.seek(SeekFrom::Start(sector_size))?;
-            let header = GPTHeader::read_from(&mut reader)?;
-            let partitions = header.read_partitions(&mut reader, sector_size)?;
-            Ok((header, partitions))
-        })();
-
-        let (header, partitions) = primary.or_else(|primary_err| {
-            let len = reader.seek(SeekFrom::End(0))?;
-            if len < sector_size {
-                return Err(InvalidSignature);
-            }
-
-            reader.seek(SeekFrom::Start((len / sector_size - 1) * sector_size))?;
-
-            GPTHeader::read_from(&mut reader)
-                .and_then(|header| {
-                    let partitions = header.read_partitions(&mut reader, sector_size)?;
-                    Ok((header, partitions))
-                })
-                .map_err(|backup_err| match (primary_err, backup_err) {
-                    (InvalidSignature, InvalidSignature) => InvalidSignature,
-                    (x, y) => ReadError(Box::new(x), Box::new(y)),
-                })
-        })?;
-
-        let align = GPT::find_alignment(&header, &partitions);
-
-        Ok(GPT {
-            sector_size,
-            header,
-            partitions,
-            align,
-        })
-    }
-
-    /// Find the GPT on a reader. This function will try to read the GPT on a disk using a sector
-    /// size of 512 but if it fails it will automatically try to read the GPT using a sector size
-    /// of 4096.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let mut f_512 = std::fs::File::open("tests/fixtures/disk1.img")
-    ///     .expect("could not open disk");
-    /// let gpt_512 = gptman::GPT::find_from(&mut f_512)
-    ///     .expect("could not read the partition table");
-    ///
-    /// let mut f_4096 = std::fs::File::open("tests/fixtures/disk2.img")
-    ///     .expect("could not open disk");
-    /// let gpt_4096 = gptman::GPT::find_from(&mut f_4096)
-    ///     .expect("could not read the partition table");
-    /// ```
     pub fn find_from<R>(mut reader: &mut R) -> Result<GPT>
     where
         R: Read + Seek + ?Sized,
-    {
-        use self::Error::*;
+    { panic!("STUB: not implemented") }
 
-        Self::read_from(&mut reader, 512).or_else(|err_at_512| match err_at_512 {
-            InvalidSignature => Self::read_from(&mut reader, 4096),
-            err => Err(err),
-        })
-    }
+    fn find_alignment(header: &GPTHeader, partitions: &[GPTPartitionEntry]) -> u64 { panic!("STUB: not implemented") }
 
-    fn find_alignment(header: &GPTHeader, partitions: &[GPTPartitionEntry]) -> u64 {
-        let lbas = partitions
-            .iter()
-            .filter(|x| x.is_used())
-            .map(|x| x.starting_lba)
-            .collect::<Vec<_>>();
+    fn check_partition_guids(&self) -> Result<()> { panic!("STUB: not implemented") }
 
-        if lbas.is_empty() {
-            return DEFAULT_ALIGN;
-        }
+    fn check_partition_boundaries(&self) -> Result<()> { panic!("STUB: not implemented") }
 
-        if lbas.len() == 1 && lbas[0] == header.first_usable_lba {
-            return 1;
-        }
-
-        (1..=MAX_ALIGN.min(*lbas.iter().max().unwrap_or(&1)))
-            .filter(|div| lbas.iter().all(|x| x % div == 0))
-            .max()
-            .unwrap()
-    }
-
-    fn check_partition_guids(&self) -> Result<()> {
-        let guids: Vec<_> = self
-            .partitions
-            .iter()
-            .filter(|x| x.is_used())
-            .map(|x| x.unique_partition_guid)
-            .collect();
-        if guids.len() != guids.iter().collect::<HashSet<_>>().len() {
-            return Err(Error::ConflictPartitionGUID);
-        }
-
-        Ok(())
-    }
-
-    fn check_partition_boundaries(&self) -> Result<()> {
-        if self
-            .partitions
-            .iter()
-            .any(|x| x.ending_lba < x.starting_lba)
-        {
-            return Err(Error::InvalidPartitionBoundaries);
-        }
-
-        let mut partitions: Vec<&GPTPartitionEntry> =
-            self.partitions.iter().filter(|x| x.is_used()).collect();
-        partitions.sort_unstable_by_key(|x| x.starting_lba);
-        let first_available =
-            partitions
-                .iter()
-                .try_fold(self.header.first_usable_lba, |first_available, x| {
-                    if x.starting_lba >= first_available {
-                        Ok(x.ending_lba + 1)
-                    } else {
-                        Err(Error::InvalidPartitionBoundaries)
-                    }
-                })?;
-        if first_available > self.header.last_usable_lba + 1 {
-            return Err(Error::InvalidPartitionBoundaries);
-        }
-
-        Ok(())
-    }
-
-    /// Write the GPT to a writer. This function will seek automatically in the writer to write the
-    /// primary header and the backup header at their proper location.
-    ///
-    /// Returns the backup `GPTHeader` that has been wrote in case of success (or the primary
-    /// `GPTHeader` if `self` was using a backup header).
-    ///
-    /// Note that the checksums are re-calculated, thus updating the header.
-    ///
-    /// # Errors
-    ///
-    /// The partitions will be checked for consistency before being wrote to disk:
-    ///
-    /// * the partition GUIDs must be unique,
-    /// * the partitions must have positive size,
-    /// * the partitions must not overlap,
-    /// * the partitions must fit within the disk.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not make a partition table");
-    ///
-    /// // actually write:
-    /// gpt.write_into(&mut cur)
-    ///     .expect("could not write GPT to disk");
-    /// ```
     pub fn write_into<W>(&mut self, mut writer: &mut W) -> Result<GPTHeader>
     where
         W: Write + Seek + ?Sized,
-    {
-        self.check_partition_guids()?;
-        self.check_partition_boundaries()?;
+    { panic!("STUB: not implemented") }
 
-        let mut backup = self.header.clone();
-        backup.primary_lba = self.header.backup_lba;
-        backup.backup_lba = self.header.primary_lba;
-        backup.partition_entry_lba = if self.header.partition_entry_lba == 2 {
-            self.header.last_usable_lba + 1
-        } else {
-            2
-        };
+    pub fn find_at_sector(&self, sector: u64) -> Option<u32> { panic!("STUB: not implemented") }
 
-        self.header
-            .write_into(&mut writer, self.sector_size, &self.partitions)?;
-        backup.write_into(&mut writer, self.sector_size, &self.partitions)?;
+    pub fn find_free_sectors(&self) -> Vec<(u64, u64)> { panic!("STUB: not implemented") }
 
-        Ok(backup)
-    }
+    pub fn find_first_place(&self, size: u64) -> Option<u64> { panic!("STUB: not implemented") }
 
-    /// Finds the partition where the given sector resides.
-    pub fn find_at_sector(&self, sector: u64) -> Option<u32> {
-        fn between(partition: &GPTPartitionEntry, sector: u64) -> bool {
-            sector >= partition.starting_lba && sector <= partition.ending_lba
-        }
+    pub fn find_last_place(&self, size: u64) -> Option<u64> { panic!("STUB: not implemented") }
 
-        self.iter()
-            .find(|(_, partition)| partition.is_used() && between(partition, sector))
-            .map(|(id, _)| id)
-    }
+    pub fn find_optimal_place(&self, size: u64) -> Option<u64> { panic!("STUB: not implemented") }
 
-    /// Find free spots in the partition table.
-    ///
-    /// This function will return a vector of tuple with on the left: the starting LBA of the free
-    /// spot; and on the right: the size (in sectors) of the free spot.
-    ///
-    /// This function will automatically align with the alignment defined in the `GPT`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: gpt.header.first_usable_lba + 5,
-    ///     ending_lba: gpt.header.last_usable_lba - 5,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// // NOTE: align to the sectors, so we can use every last one of them
-    /// // NOTE: this is only for the demonstration purpose, this is not recommended
-    /// gpt.align = 1;
-    ///
-    /// assert_eq!(
-    ///     gpt.find_free_sectors(),
-    ///     vec![(gpt.header.first_usable_lba, 5), (gpt.header.last_usable_lba - 4, 5)]
-    /// );
-    /// ```
-    pub fn find_free_sectors(&self) -> Vec<(u64, u64)> {
-        assert!(self.align > 0, "align must be greater than 0");
-        let mut positions = vec![self.header.first_usable_lba - 1];
-        for partition in self.partitions.iter().filter(|x| x.is_used()) {
-            positions.push(partition.starting_lba);
-            positions.push(partition.ending_lba);
-        }
-        positions.push(self.header.last_usable_lba + 1);
-        positions.sort_unstable();
+    pub fn get_maximum_partition_size(&self) -> Result<u64> { panic!("STUB: not implemented") }
 
-        positions
-            .chunks(2)
-            .map(|x| (x[0] + 1, x[1] - x[0] - 1))
-            .filter(|(_, l)| *l > 0)
-            .map(|(i, l)| (i, l, ((i - 1) / self.align + 1) * self.align - i))
-            .map(|(i, l, s)| (i + s, l.saturating_sub(s)))
-            .filter(|(_, l)| *l > 0)
-            .collect()
-    }
+    pub fn get_partition_byte_range(&self, partition_number: u32) -> Result<RangeInclusive<u64>> { panic!("STUB: not implemented") }
 
-    /// Find the first place (most on the left) where you could start a new partition of the size
-    /// given in parameter.
-    /// This function will automatically align with the alignment defined in the `GPT`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: gpt.header.first_usable_lba + 5,
-    ///     ending_lba: gpt.header.last_usable_lba - 5,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// // NOTE: align to the sectors, so we can use every last one of them
-    /// // NOTE: this is only for the demonstration purpose, this is not recommended
-    /// gpt.align = 1;
-    ///
-    /// assert_eq!(gpt.find_first_place(5), Some(gpt.header.first_usable_lba));
-    /// ```
-    pub fn find_first_place(&self, size: u64) -> Option<u64> {
-        self.find_free_sectors()
-            .iter()
-            .find(|(_, l)| *l >= size)
-            .map(|(i, _)| *i)
-    }
+    pub fn sort(&mut self) { panic!("STUB: not implemented") }
 
-    /// Find the last place (most on the right) where you could start a new partition of the size
-    /// given in parameter.
-    ///
-    /// This function will automatically align with the alignment defined in the `GPT`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: gpt.header.first_usable_lba + 5,
-    ///     ending_lba: gpt.header.last_usable_lba - 5,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// // NOTE: align to the sectors, so we can use every last one of them
-    /// // NOTE: this is only for the demonstration purpose, this is not recommended
-    /// gpt.align = 1;
-    ///
-    /// assert_eq!(gpt.find_last_place(5), Some(gpt.header.last_usable_lba - 4));
-    /// ```
-    pub fn find_last_place(&self, size: u64) -> Option<u64> {
-        self.find_free_sectors()
-            .iter()
-            .rfind(|(_, l)| *l >= size)
-            .map(|(i, l)| (i + l - size) / self.align * self.align)
-    }
+    pub fn remove(&mut self, i: u32) -> Result<()> { panic!("STUB: not implemented") }
 
-    /// Find the most optimal place (in the smallest free space) where you could start a new
-    /// partition of the size given in parameter.
-    /// This function will automatically align with the alignment defined in the `GPT`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: gpt.header.first_usable_lba + 10,
-    ///     ending_lba: gpt.header.last_usable_lba - 5,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// // NOTE: align to the sectors, so we can use every last one of them
-    /// // NOTE: this is only for the demonstration purpose, this is not recommended
-    /// gpt.align = 1;
-    ///
-    /// // NOTE: the space as the end is more optimal because it will allow you to still be able to
-    /// //       insert a bigger partition later
-    /// assert_eq!(gpt.find_optimal_place(5), Some(gpt.header.last_usable_lba - 4));
-    /// ```
-    pub fn find_optimal_place(&self, size: u64) -> Option<u64> {
-        let mut slots = self
-            .find_free_sectors()
-            .into_iter()
-            .filter(|(_, l)| *l >= size)
-            .collect::<Vec<_>>();
-        slots.sort_by(|(_, l1), (_, l2)| l1.cmp(l2));
-        slots.first().map(|&(i, _)| i)
-    }
+    pub fn remove_at_sector(&mut self, sector: u64) -> Result<()> { panic!("STUB: not implemented") }
 
-    /// Get the maximum size (in sectors) of a partition you could create in the GPT.
-    /// This function will automatically align with the alignment defined in the `GPT`.
-    ///
-    /// # Examples
-    ///
-    /// Basic usage:
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    ///
-    /// // NOTE: align to the sectors, so we can use every last one of them
-    /// // NOTE: this is only for the demonstration purpose, this is not recommended
-    /// gpt.align = 1;
-    ///
-    /// assert_eq!(
-    ///     gpt.get_maximum_partition_size().unwrap_or(0),
-    ///     gpt.header.last_usable_lba + 1 - gpt.header.first_usable_lba
-    /// );
-    /// ```
-    pub fn get_maximum_partition_size(&self) -> Result<u64> {
-        self.find_free_sectors()
-            .into_iter()
-            .map(|(_, l)| l / self.align * self.align)
-            .max()
-            .ok_or(Error::NoSpaceLeft)
-    }
-
-    /// Get the range of bytes covered by a partition.
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if the partition number is invalid, or if
-    /// the partition is unused, or if the partition's `ending_lba` is less than its
-    /// `starting_lba`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let ss = 512;
-    /// let data = vec![0; 100 * ss as usize];
-    /// let mut cur = std::io::Cursor::new(data);
-    /// let mut gpt = gptman::GPT::new_from(&mut cur, ss as u64, [0xff; 16])
-    ///     .expect("could not create partition table");
-    /// gpt[1] = gptman::GPTPartitionEntry {
-    ///     partition_type_guid: [0xff; 16],
-    ///     unique_partition_guid: [0xff; 16],
-    ///     starting_lba: 2048,
-    ///     ending_lba: 2048,
-    ///     attribute_bits: 0,
-    ///     partition_name: "A Robot Named Fight!".into(),
-    /// };
-    ///
-    /// assert_eq!(gpt.get_partition_byte_range(1).unwrap(), 1048576..=1049087);
-    /// ```
-    pub fn get_partition_byte_range(&self, partition_number: u32) -> Result<RangeInclusive<u64>> {
-        if partition_number == 0 || partition_number > self.header.number_of_partition_entries {
-            return Err(Error::InvalidPartitionNumber(partition_number));
-        }
-        let partition = &self[partition_number];
-
-        let sector_range = partition.range()?;
-
-        let start_byte = sector_range
-            .start()
-            .checked_mul(self.sector_size)
-            .ok_or(Error::Overflow)?;
-        // Sector ranges are inclusive, so to get the position of the end byte we need
-        // to add the size of another sector, less one byte because the byte range
-        // returned from this function is also inclusive.
-        let end_byte = sector_range
-            .end()
-            .checked_mul(self.sector_size)
-            .and_then(|v| v.checked_add(self.sector_size - 1))
-            .ok_or(Error::Overflow)?;
-        Ok(start_byte..=end_byte)
-    }
-
-    /// Sort the partition entries in the array by the starting LBA.
-    pub fn sort(&mut self) {
-        self.partitions
-            .sort_by(|a, b| match (a.is_used(), b.is_used()) {
-                (true, true) => a.starting_lba.cmp(&b.starting_lba),
-                (true, false) => Ordering::Less,
-                (false, true) => Ordering::Greater,
-                (false, false) => Ordering::Equal,
-            });
-    }
-
-    /// Remove a partition entry in the array.
-    ///
-    /// This is the equivalent of:
-    /// `gpt[i] = gptman::GPTPartitionEntry::empty();`
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if `i` is lesser or equal to `0` or greater than the
-    /// number of partition entries (which can be obtained in the header).
-    pub fn remove(&mut self, i: u32) -> Result<()> {
-        if i == 0 || i > self.header.number_of_partition_entries {
-            return Err(Error::InvalidPartitionNumber(i));
-        }
-
-        self.partitions[i as usize - 1] = GPTPartitionEntry::empty();
-
-        Ok(())
-    }
-
-    /// Remove a partition entry in the array that resides at a given sector.
-    ///
-    /// # Errors
-    ///
-    /// It is an error to provide a sector which does not belong to a partition.
-    pub fn remove_at_sector(&mut self, sector: u64) -> Result<()> {
-        self.remove(
-            self.find_at_sector(sector)
-                .ok_or(Error::PartitionNotFound)?,
-        )
-    }
-
-    /// Get an iterator over the partition entries and their index. The index always starts at 1.
     pub fn iter(&self) -> impl Iterator<Item = (u32, &GPTPartitionEntry)> {
         self.partitions
             .iter()
@@ -1203,8 +301,6 @@ impl GPT {
             .map(|(i, x)| (i as u32 + 1, x))
     }
 
-    /// Get a mutable iterator over the partition entries and their index. The index always starts
-    /// at 1.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (u32, &mut GPTPartitionEntry)> {
         self.partitions
             .iter_mut()
@@ -1212,33 +308,15 @@ impl GPT {
             .map(|(i, x)| (i as u32 + 1, x))
     }
 
-    /// This function writes a protective MBR in the first sector of the disk
-    /// starting at byte 446 and ending at byte 511. Any existing data will be overwritten.
-    ///
-    /// See also: [`Self::write_bootable_protective_mbr_into`].
     pub fn write_protective_mbr_into<W>(mut writer: &mut W, sector_size: u64) -> Result<()>
     where
         W: Write + Seek + ?Sized,
-    {
-        Self::write_protective_mbr_into_impl(&mut writer, sector_size, false)
-    }
+    { panic!("STUB: not implemented") }
 
-    /// This function writes a protective MBR in the first sector of the disk
-    /// starting at byte 446 and ending at byte 511. Any existing data will be overwritten.
-    /// This function differs from [`Self::write_protective_mbr_into`] in that the partition in the
-    /// MBR partition table is marked as bootable. Some legacy BIOS systems do not consider a disk
-    /// to be bootable if there isn't an MBR partition marked as bootable in the MBR partition
-    /// table.
-    ///
-    /// <div class="warning">Some systems will not consider a disk to be bootable in UEFI mode
-    /// if the pMBR is marked as bootable, so this should only be used if booting on legacy BIOS
-    /// systems is a requirement.</div>
     pub fn write_bootable_protective_mbr_into<W>(mut writer: &mut W, sector_size: u64) -> Result<()>
     where
         W: Write + Seek + ?Sized,
-    {
-        Self::write_protective_mbr_into_impl(&mut writer, sector_size, true)
-    }
+    { panic!("STUB: not implemented") }
 
     fn write_protective_mbr_into_impl<W>(
         mut writer: &mut W,
@@ -1247,66 +325,21 @@ impl GPT {
     ) -> Result<()>
     where
         W: Write + Seek + ?Sized,
-    {
-        let size = writer.seek(SeekFrom::End(0))? / sector_size - 1;
-        writer.seek(SeekFrom::Start(446))?;
-        // partition 1
-        if bootable {
-            writer.write_all(&[0x80])?;
-        } else {
-            writer.write_all(&[0x00])?;
-        }
-        writer.write_all(&[
-            0x00, 0x02, 0x00, // CHS address of first absolute sector
-            0xee, // partition type
-            0xff, 0xff, 0xff, // CHS address of last absolute sector
-            0x01, 0x00, 0x00, 0x00, // LBA of first absolute sector
-        ])?;
-        // number of sectors in partition 1
-        let n_sectors = if size > u64::from(u32::MAX) {
-            u32::MAX
-        } else {
-            size as u32
-        };
-        encode_into_std_write(&n_sectors, &mut writer)?;
-        writer.write_all(&[0; 16])?; // partition 2
-        writer.write_all(&[0; 16])?; // partition 3
-        writer.write_all(&[0; 16])?; // partition 4
-        writer.write_all(&[0x55, 0xaa])?; // signature
+    { panic!("STUB: not implemented") }
 
-        Ok(())
-    }
+    pub fn is_primary(&self) -> bool { panic!("STUB: not implemented") }
 
-    /// Returns `true` if the `GPTHeader` is a primary copy (the header is located at the beginning
-    /// of the disk).
-    pub fn is_primary(&self) -> bool {
-        self.header.is_primary()
-    }
-
-    /// Returns `true` if the `GPTHeader` is a backup copy (the header is located at the end of the
-    /// disk).
-    ///
-    /// Note that when the header is a backup copy, the `primary_lba` is the LBA of the backup copy
-    /// and the `backup_lba` is the LBA of the primary copy.
-    pub fn is_backup(&self) -> bool {
-        self.header.is_backup()
-    }
+    pub fn is_backup(&self) -> bool { panic!("STUB: not implemented") }
 }
 
 impl Index<u32> for GPT {
     type Output = GPTPartitionEntry;
 
-    fn index(&self, i: u32) -> &GPTPartitionEntry {
-        assert!(i != 0, "invalid partition index: 0");
-        &self.partitions[i as usize - 1]
-    }
+    fn index(&self, i: u32) -> &GPTPartitionEntry { panic!("STUB: not implemented") }
 }
 
 impl IndexMut<u32> for GPT {
-    fn index_mut(&mut self, i: u32) -> &mut GPTPartitionEntry {
-        assert!(i != 0, "invalid partition index: 0");
-        &mut self.partitions[i as usize - 1]
-    }
+    fn index_mut(&mut self, i: u32) -> &mut GPTPartitionEntry { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -1362,7 +395,6 @@ mod test {
                     used += 1;
                 }
 
-                // NOTE: testing that serializing the PartitionName (and the whole struct) works
                 let data1 = wincode::serialize(&partition).unwrap();
                 f.seek(SeekFrom::Start(
                     gpt.partition_entry_lba * ss
@@ -1483,7 +515,6 @@ mod test {
         gpt.align = 8;
         assert_eq!(gpt.find_last_place(20), Some(48));
 
-        // NOTE: special case where there is just enough space but it's not aligned
         gpt.align = 1;
         assert_eq!(gpt.find_last_place(54), Some(16));
         assert_eq!(gpt.find_last_place(55), None);
@@ -1665,25 +696,25 @@ mod test {
     fn write_invalid_boundaries() {
         fn test(path: &str, ss: u64) {
             let mut cur = io::Cursor::new(fs::read(path).unwrap());
-            // start before first_usable_lba
+            
             let mut gpt = GPT::read_from(&mut cur, ss).unwrap();
             gpt[1].starting_lba = gpt.header.first_usable_lba - 1;
             gpt.write_into(&mut cur).unwrap_err();
-            // end before start
+            
             let mut gpt = GPT::read_from(&mut cur, ss).unwrap();
             let start = gpt[1].starting_lba;
             gpt[1].starting_lba = gpt[1].ending_lba;
             gpt[1].ending_lba = start;
             gpt.write_into(&mut cur).unwrap_err();
-            // overlap
+            
             let mut gpt = GPT::read_from(&mut cur, ss).unwrap();
             gpt[1].ending_lba = gpt[2].starting_lba;
             gpt.write_into(&mut cur).unwrap_err();
-            // end after last_usable_lba
+            
             let mut gpt = GPT::read_from(&mut cur, ss).unwrap();
             gpt[2].ending_lba = gpt.header.last_usable_lba + 1;
             gpt.write_into(&mut cur).unwrap_err();
-            // round-trip, everything valid
+            
             let mut gpt = GPT::read_from(&mut cur, ss).unwrap();
             gpt.write_into(&mut cur).unwrap();
         }
@@ -1773,7 +804,7 @@ mod test {
                 ending_lba: 6 * align,
                 partition_name: "".into(),
                 partition_type_guid: [1; 16],
-                // start at least at first_usable_lba in smallest case
+                
                 starting_lba: 5 * align,
                 unique_partition_guid: [1; 16],
             };
@@ -1790,9 +821,9 @@ mod test {
             assert_eq!(gpt.align, align);
         }
 
-        test(512, 8); // 4096 bytes
-        test(512, 2048); // 1MB
-        test(512, 2048 * 4); // 4MB
+        test(512, 8); 
+        test(512, 2048); 
+        test(512, 2048 * 4); 
         test(4096, 8);
         test(4096, 2048);
         test(4096, 2048 * 4);
@@ -1884,9 +915,9 @@ mod test {
         fn test(path: &str, ss: u64) {
             let mut f = fs::File::open(path).unwrap();
             let gpt = GPT::read_from(&mut f, ss);
-            // CRC check passes with trailing garbage within partition names
+            
             assert!(gpt.is_ok());
-            // Trailing garbage data are visible using hexdump
+            
             assert_eq!(
                 gpt.unwrap()
                     .partitions
@@ -1905,9 +936,7 @@ mod test {
     fn gpt_read_from_on_image_with_corrupted_partition_entry_array_crc32_in_primary() {
         let mut f = fs::File::open(DISK5).unwrap();
         let gpt = GPT::read_from(&mut f, 512).unwrap();
-        // Verify that the backup header was actually used, not the primary.
-        // In a backup header, primary_lba points to the backup's own location
-        // (last sector) and backup_lba points back to 1 (the primary's location).
+        
         let end = f.seek(SeekFrom::End(0)).unwrap() / 512 - 1;
         assert_eq!(gpt.header.primary_lba, end);
         assert_eq!(gpt.header.backup_lba, 1);
@@ -1920,11 +949,10 @@ mod test {
 
 #[cfg(doctest)]
 mod test_readme {
-    // for Rust < 1.54
-    // https://blog.guillaume-gomez.fr/articles/2021-08-03+Improvements+for+%23%5Bdoc%5D+attributes+in+Rust
+    
     macro_rules! check_doc {
         ($x:expr) => {
-            #[doc = $x]
+            
             extern "C" {}
         };
     }
